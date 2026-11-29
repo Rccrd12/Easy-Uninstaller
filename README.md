@@ -246,7 +246,9 @@ hidden items and AI answers stay on your PC. The app goes online only in these c
 18. ✅ Release 0.3.0: app caches, history and a new Home, uninstalled apps and new-PC setup,
     reminders, similar photos, OneDrive "online only" and moving files to another drive,
     larger text, beta updates, a simpler app-like wording, and the local index on the graphics card
-19. ⬜ A stable 1.0
+19. ✅ Release 0.3.1: Antigravity CLI removed from the AI services (Google's terms), even spacing
+    under every screen title
+20. ⬜ A stable 1.0
 
 ## Development
 
