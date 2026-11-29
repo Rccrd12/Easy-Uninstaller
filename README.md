@@ -293,7 +293,9 @@ hidden items and AI answers stay on your PC. The app goes online only in these c
     reminders, similar photos, OneDrive "online only" and moving files to another drive,
     larger text, beta updates, a simpler app-like wording, and the local index on the graphics card
 19. ✅ MCP server, off by default: other programs read what the app finds (read only)
-20. ⬜ A stable 1.0
+20. ✅ Release 0.4.0: tidy up any folder, the MCP server, file search that also reads names,
+    Antigravity CLI removed from the AI services (Google's terms), even spacing under every title
+21. ⬜ A stable 1.0
 
 ## Development
 
