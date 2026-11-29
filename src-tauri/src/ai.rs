@@ -476,7 +476,6 @@ const PAGES: &[(&str, &str)] = &[
         "https://code.claude.com/docs/en/setup",
     ),
     ("install:codex", "https://developers.openai.com/codex/cli"),
-    ("install:antigravity-cli", "https://antigravity.google/"),
     ("install:ollama", "https://ollama.com/download"),
     ("install:lmstudio", "https://lmstudio.ai/"),
     ("install:unsloth", "https://unsloth.ai/"),
@@ -557,7 +556,7 @@ mod tests {
                 .iter()
                 .filter(|s| s.kind == Kind::Cli)
                 .count(),
-            3
+            2
         );
         assert_eq!(
             services::SERVICES

@@ -1,5 +1,5 @@
-//! Subscriptions through their own programs: Claude Code (`claude`), Codex
-//! (`codex`) and Antigravity CLI (`agy`), installed and signed in by the user.
+//! Subscriptions through their own programs: Claude Code (`claude`) and Codex
+//! (`codex`), installed and signed in by the user.
 //!
 //! The app runs the unmodified program, as the user would in a terminal, and
 //! reads only its answer: it never reads, stores or forwards a sign-in.
@@ -54,16 +54,6 @@ pub fn candidates(id: &str) -> Vec<PathBuf> {
             .flatten()
             .collect(),
         ),
-        "antigravity-cli" => (
-            "agy",
-            vec![
-                var("LOCALAPPDATA").map(|l| l.join("agy").join("bin").join("agy.exe")),
-                var("USERPROFILE").map(|h| h.join(".local").join("bin").join("agy.exe")),
-            ]
-            .into_iter()
-            .flatten()
-            .collect(),
-        ),
         _ => return Vec::new(),
     };
     let mut out: Vec<PathBuf> = platform::find_on_path(stem).into_iter().collect();
@@ -99,7 +89,7 @@ fn work_dir() -> Result<PathBuf, String> {
 }
 
 /// The arguments for one question. `out` is where Codex writes its last message.
-pub fn args(id: &str, model: &str, work: &Path, out: &Path) -> Vec<String> {
+pub fn args(id: &str, model: &str, out: &Path) -> Vec<String> {
     let model = safe_model(model);
     let mut a: Vec<String> = match id {
         "claude-code" => [
@@ -125,19 +115,6 @@ pub fn args(id: &str, model: &str, work: &Path, out: &Path) -> Vec<String> {
             "--output-last-message".into(),
             out.to_string_lossy().into_owned(),
         ],
-        "antigravity-cli" => vec![
-            "--input-format".into(),
-            "stream-json".into(),
-            "--output-format".into(),
-            "stream-json".into(),
-            "--disable-slash-commands".into(),
-            "--mode".into(),
-            "plan".into(),
-            "--print-timeout".into(),
-            "4m".into(),
-            "--add-dir".into(),
-            work.to_string_lossy().into_owned(),
-        ],
         _ => Vec::new(),
     };
     if let Some(m) = model {
@@ -149,16 +126,6 @@ pub fn args(id: &str, model: &str, work: &Path, out: &Path) -> Vec<String> {
         a.push("-".into());
     }
     a
-}
-
-/// What goes in on stdin.
-pub fn stdin_text(id: &str, question: &str) -> String {
-    match id {
-        "antigravity-cli" => {
-            json!({ "event": "user", "message": { "content": question } }).to_string() + "\n"
-        }
-        _ => question.to_string(),
-    }
 }
 
 fn is_sign_in_error(text: &str) -> bool {
@@ -211,35 +178,6 @@ pub fn claude_answer(stdout: &str) -> Result<String, String> {
         });
     }
     Ok(text)
-}
-
-/// The answer in Antigravity CLI's stream-json output: its `result` event.
-pub fn agy_result(line: &str) -> Option<Result<String, String>> {
-    let v: Value = serde_json::from_str(line.trim()).ok()?;
-    if v["event"] != "result" {
-        return None;
-    }
-    // Newer builds nest the result, older ones put it next to `event`.
-    let r = if v["result"].is_object() {
-        &v["result"]
-    } else {
-        &v
-    };
-    let status = r["status"].as_str().unwrap_or("").to_ascii_uppercase();
-    let error = r["error"]
-        .as_str()
-        .map(str::to_string)
-        .or_else(|| r["error"]["message"].as_str().map(str::to_string))
-        .unwrap_or_default();
-    Some(
-        if status == "SUCCESS" || (status.is_empty() && error.is_empty()) {
-            Ok(r["response"].as_str().unwrap_or("").to_string())
-        } else if is_sign_in_error(&error) {
-            Err("ai.error.notSignedIn".into())
-        } else {
-            Err(format!("ai.error.server|{}", short(&error)))
-        },
-    )
 }
 
 /// Reads `pipe` in the background, at most MAX_OUTPUT, whole lines sent as they come.
@@ -306,56 +244,34 @@ pub fn ask(id: &str, model: &str, question: &str) -> Result<String, String> {
     let exe = exe(id)?;
     let work = work_dir()?;
     let out_file = work.join("answer.txt");
-    let args = args(id, model, &work, &out_file);
+    let args = args(id, model, &out_file);
     let mut child = spawn(&exe, &args, &work)?;
     let deadline = Instant::now() + ASK_TIMEOUT;
     let stderr = read_all(child.stderr.take().ok_or("no stderr")?);
-    let mut stdin = child.stdin.take();
-    if let Some(pipe) = stdin.as_mut() {
-        let _ = pipe.write_all(stdin_text(id, question).as_bytes());
+    // The question goes in, then stdin closes.
+    if let Some(mut pipe) = child.stdin.take() {
+        let _ = pipe.write_all(question.as_bytes());
         let _ = pipe.flush();
     }
-
-    let result = if id == "antigravity-cli" {
-        // agy waits for more input: its stdin closes once the result came.
-        let lines = read_lines(child.stdout.take().ok_or("no stdout")?);
-        let mut found = None;
-        while found.is_none() {
-            let left = deadline.saturating_duration_since(Instant::now());
-            match lines.recv_timeout(left) {
-                Ok(line) => found = agy_result(&line),
-                Err(mpsc::RecvTimeoutError::Timeout) => {
-                    platform::kill_tree(&mut child);
-                    return Err("ai.error.timeout".into());
-                }
-                Err(mpsc::RecvTimeoutError::Disconnected) => break,
-            }
-        }
-        drop(stdin);
-        let _ = wait(&mut child, Instant::now() + Duration::from_secs(5));
-        found.unwrap_or_else(|| Err(stderr_error(&stderr.join().unwrap_or_default())))
-    } else {
-        drop(stdin);
-        let stdout = read_all(child.stdout.take().ok_or("no stdout")?);
-        wait(&mut child, deadline)?;
-        let stdout = stdout.join().unwrap_or_default();
-        let ok = child.try_wait().ok().flatten().is_some_and(|s| s.success());
-        if id == "claude-code" {
-            match claude_answer(&stdout) {
-                Err(e) if e == "ai.error.badAnswer" && !ok => {
-                    Err(stderr_error(&stderr.join().unwrap_or_default()))
-                }
-                other => other,
-            }
-        } else {
-            let answer = std::fs::read_to_string(&out_file).unwrap_or_default();
-            if !answer.trim().is_empty() {
-                Ok(answer)
-            } else if ok && !stdout.trim().is_empty() {
-                Ok(stdout)
-            } else {
+    let stdout = read_all(child.stdout.take().ok_or("no stdout")?);
+    wait(&mut child, deadline)?;
+    let stdout = stdout.join().unwrap_or_default();
+    let ok = child.try_wait().ok().flatten().is_some_and(|s| s.success());
+    let result = if id == "claude-code" {
+        match claude_answer(&stdout) {
+            Err(e) if e == "ai.error.badAnswer" && !ok => {
                 Err(stderr_error(&stderr.join().unwrap_or_default()))
             }
+            other => other,
+        }
+    } else {
+        let answer = std::fs::read_to_string(&out_file).unwrap_or_default();
+        if !answer.trim().is_empty() {
+            Ok(answer)
+        } else if ok && !stdout.trim().is_empty() {
+            Ok(stdout)
+        } else {
+            Err(stderr_error(&stderr.join().unwrap_or_default()))
         }
     };
     let _ = std::fs::remove_dir_all(&work);
@@ -416,113 +332,36 @@ pub fn codex_models(result: &Value) -> Vec<AiModel> {
         .collect()
 }
 
-/// Models in `agy models` output, whatever its layout: JSON, one per line, or a
-/// table whose first column is the model. Every model name has a digit in it.
-pub fn agy_models(text: &str) -> Vec<AiModel> {
-    let mut out: Vec<AiModel> = Vec::new();
-    let mut add = |id: &str| {
-        let id = id
-            .trim()
-            .trim_start_matches(['-', '*', '•', '›', '>'])
-            .trim();
-        let id = ["(current)", "(default)", "(selected)", "*"]
-            .iter()
-            .fold(id, |s, mark| s.strip_suffix(mark).unwrap_or(s).trim_end());
-        if let Some(m) = safe_model(id).filter(|m| m.chars().any(|c| c.is_ascii_digit())) {
-            if !out.iter().any(|o| o.id == m) && out.len() < 50 {
-                out.push(AiModel {
-                    id: m.into(),
-                    label: m.into(),
-                });
-            }
-        }
-    };
-    if let Ok(v) = serde_json::from_str::<Value>(text.trim()) {
-        let list = v
-            .as_array()
-            .or_else(|| v.get("models").and_then(Value::as_array));
-        for item in list.into_iter().flatten() {
-            let id = item.as_str().or_else(|| {
-                ["id", "slug", "model", "name"]
-                    .iter()
-                    .find_map(|k| item.get(*k).and_then(Value::as_str))
-            });
-            if let Some(id) = id {
-                add(id);
-            }
-        }
-        return out;
-    }
-    for line in text.lines() {
-        let line = line.trim();
-        if line.is_empty() || line.ends_with(':') {
-            continue;
-        }
-        add(line
-            .split('\t')
-            .next()
-            .unwrap_or("")
-            .split("  ")
-            .next()
-            .unwrap_or(""));
-    }
-    out
-}
-
 /// The models `id`'s program offers. Empty when it cannot say.
 pub fn models(id: &str) -> Result<Vec<AiModel>, String> {
     let exe = exe(id)?;
     if id == "claude-code" {
         return Ok(claude_models());
     }
+    // Codex lists them through its app server: it waits on stdin until stopped.
     let work = work_dir()?;
-    let (args, input): (Vec<String>, String) = if id == "codex" {
-        let hello = json!({ "id": 1, "method": "initialize", "params": { "clientInfo": { "name": "easy-uninstaller", "title": "Easy Uninstaller", "version": env!("CARGO_PKG_VERSION") } } });
-        let ready = json!({ "method": "initialized" });
-        let list = json!({ "id": 2, "method": "model/list", "params": {} });
-        (
-            vec!["app-server".into()],
-            format!("{hello}\n{ready}\n{list}\n"),
-        )
-    } else {
-        (vec!["models".into()], String::new())
-    };
-    let mut child = spawn(&exe, &args, &work)?;
+    let hello = json!({ "id": 1, "method": "initialize", "params": { "clientInfo": { "name": "easy-uninstaller", "title": "Easy Uninstaller", "version": env!("CARGO_PKG_VERSION") } } });
+    let ready = json!({ "method": "initialized" });
+    let list = json!({ "id": 2, "method": "model/list", "params": {} });
+    let mut child = spawn(&exe, &["app-server".to_string()], &work)?;
     let mut stdin = child.stdin.take();
     if let Some(pipe) = stdin.as_mut() {
-        let _ = pipe.write_all(input.as_bytes());
+        let _ = pipe.write_all(format!("{hello}\n{ready}\n{list}\n").as_bytes());
         let _ = pipe.flush();
-    }
-    if id != "codex" {
-        drop(stdin.take());
     }
     let lines = read_lines(child.stdout.take().ok_or("no stdout")?);
     let deadline = Instant::now() + MODELS_TIMEOUT;
-    let mut text = String::new();
     let mut found = Vec::new();
-    loop {
-        let left = deadline.saturating_duration_since(Instant::now());
-        match lines.recv_timeout(left) {
-            Ok(line) if id == "codex" => {
-                let v: Value = serde_json::from_str(&line).unwrap_or(Value::Null);
-                if v["id"] == 2 {
-                    found = codex_models(&v["result"]);
-                    break;
-                }
-            }
-            Ok(line) => {
-                text.push_str(&line);
-                text.push('\n');
-            }
-            Err(_) => break,
+    while let Ok(line) = lines.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
+        let v: Value = serde_json::from_str(&line).unwrap_or(Value::Null);
+        if v["id"] == 2 {
+            found = codex_models(&v["result"]);
+            break;
         }
     }
     drop(stdin);
     platform::kill_tree(&mut child);
     let _ = std::fs::remove_dir_all(&work);
-    if id == "antigravity-cli" {
-        found = agy_models(&text);
-    }
     Ok(found)
 }
 
@@ -594,10 +433,9 @@ mod tests {
 
     #[test]
     fn programs_run_without_tools_or_skipped_checks() {
-        let work = Path::new("/tmp/w");
         let out = Path::new("/tmp/w/answer.txt");
-        for id in ["claude-code", "codex", "antigravity-cli"] {
-            let a = args(id, "", work, out);
+        for id in ["claude-code", "codex"] {
+            let a = args(id, "", out);
             assert!(!a.is_empty());
             assert!(
                 !a.iter()
@@ -609,24 +447,19 @@ mod tests {
                 "no model, the program's own"
             );
         }
-        let c = args("claude-code", "sonnet", work, out);
+        let c = args("claude-code", "sonnet", out);
         assert!(c.windows(2).any(|w| w == ["--tools", ""]));
         assert!(c.windows(2).any(|w| w == ["--permission-mode", "plan"]));
         assert!(c.windows(2).any(|w| w == ["--model", "sonnet"]));
-        let x = args("codex", "gpt-5.5", work, out);
+        let x = args("codex", "gpt-5.5", out);
         assert!(x.windows(2).any(|w| w == ["--sandbox", "read-only"]));
         assert!(x.windows(2).any(|w| w == ["-m", "gpt-5.5"]));
         assert_eq!(x.last().unwrap(), "-");
-        let g = args("antigravity-cli", "Gemini 3.1 Pro (High)", work, out);
-        assert!(g.windows(2).any(|w| w == ["--mode", "plan"]));
+        let unsafe_model = args("claude-code", "Sonnet (High)", out);
         assert!(
-            !g.iter().any(|s| s == "--model"),
+            !unsafe_model.iter().any(|s| s == "--model"),
             "an unsafe model name is left out"
         );
-        assert!(!g.iter().any(|s| s == "-p"));
-        // The question is never an argument.
-        assert!(stdin_text("antigravity-cli", "Folder: X").contains("\"content\":\"Folder: X\""));
-        assert_eq!(stdin_text("claude-code", "Folder: X"), "Folder: X");
     }
 
     #[test]
@@ -636,17 +469,6 @@ mod tests {
         let login = r#"{"type":"result","subtype":"success","is_error":true,"result":"Invalid API key · Please run /login"}"#;
         assert_eq!(claude_answer(login).unwrap_err(), "ai.error.notSignedIn");
         assert_eq!(claude_answer("garbage").unwrap_err(), "ai.error.badAnswer");
-
-        assert_eq!(agy_result(r#"{"event":"step_update"}"#), None);
-        let done = r#"{"event":"result","result":{"status":"SUCCESS","response":"hi"}}"#;
-        assert_eq!(agy_result(done), Some(Ok("hi".into())));
-        let old = r#"{"event":"result","status":"SUCCESS","response":"hi"}"#;
-        assert_eq!(agy_result(old), Some(Ok("hi".into())));
-        let err = r#"{"event":"result","result":{"status":"ERROR","error":"quota exceeded"}}"#;
-        assert_eq!(
-            agy_result(err),
-            Some(Err("ai.error.server|quota exceeded".into()))
-        );
 
         assert_eq!(
             stderr_error("Error: Not logged in. Run codex login"),
@@ -668,11 +490,5 @@ mod tests {
             (m[0].id.as_str(), m[0].label.as_str()),
             ("gpt-5.5", "GPT-5.5")
         );
-
-        let table = "Available models:\n- gemini-3.1-pro-high (current)\n- gemini-3.8-flash-low\nTip: use --model\n";
-        let ids: Vec<_> = agy_models(table).into_iter().map(|m| m.id).collect();
-        assert_eq!(ids, ["gemini-3.1-pro-high", "gemini-3.8-flash-low"]);
-        let json = r#"{"models":[{"id":"gemini-3-pro"},"gemini-3-flash"]}"#;
-        assert_eq!(agy_models(json).len(), 2);
     }
 }

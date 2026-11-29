@@ -31,7 +31,6 @@ export interface AiServiceInfo {
 export const AI_SERVICES: AiServiceInfo[] = [
   { id: "claude-code", kind: "cli", icon: "console", needsKey: false, installPage: "install:claude-code" },
   { id: "codex", kind: "cli", icon: "console", needsKey: false, installPage: "install:codex" },
-  { id: "antigravity-cli", kind: "cli", icon: "console", needsKey: false, installPage: "install:antigravity-cli" },
   { id: "anthropic", kind: "api", icon: "cloud", needsKey: true, keyPage: "key:anthropic" },
   { id: "openai", kind: "api", icon: "cloud", needsKey: true, keyPage: "key:openai" },
   { id: "google", kind: "api", icon: "cloud", needsKey: true, keyPage: "key:google" },
@@ -73,10 +72,12 @@ export function aiReady(): boolean {
 
 /** "Claude Code · Sonnet": who answered. */
 export function serviceLabel(service: string, model: string): string {
-  const name = t(`ai.services.${service}.name`);
+  const key = `ai.services.${service}.name`;
+  // A service no longer offered (an answer kept from before) has no name: the model alone.
+  const name = t(key) === key ? "" : t(key);
   const a = settings.ai;
   const label = a.service === service && a.model === model && a.modelLabel ? a.modelLabel : model;
-  return label ? `${name} · ${label}` : name;
+  return [name, label].filter(Boolean).join(" · ");
 }
 
 /** An error from Rust ("ai.error.x" or "ai.error.x|details") as a sentence. */

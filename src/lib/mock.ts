@@ -415,7 +415,6 @@ export const sampleDrives: DriveInfo[] = [{ mountPoint: "D:", label: "Data", tot
 export const sampleAiServices: AiServiceStatus[] = [
   { id: "claude-code", found: true, models: null, hasKey: false, canStart: false },
   { id: "codex", found: true, models: null, hasKey: false, canStart: false },
-  { id: "antigravity-cli", found: false, models: null, hasKey: false, canStart: false },
   { id: "anthropic", found: true, models: null, hasKey: false, canStart: false },
   { id: "openai", found: true, models: null, hasKey: false, canStart: false },
   { id: "google", found: true, models: null, hasKey: false, canStart: false },
@@ -432,7 +431,6 @@ const m = (id: string, label = id): AiModel => ({ id, label });
 export const sampleAiModels: Record<string, AiModel[]> = {
   "claude-code": [m("sonnet", "Sonnet"), m("opus", "Opus"), m("haiku", "Haiku")],
   codex: [m("gpt-5.5", "GPT-5.5"), m("gpt-5.5-mini", "GPT-5.5 mini")],
-  "antigravity-cli": [m("gemini-3.1-pro-high"), m("gemini-3.8-flash-low")],
   anthropic: [m("claude-sonnet-5-5", "Claude Sonnet 5.5"), m("claude-haiku-5-5", "Claude Haiku 5.5"), m("claude-opus-5-5", "Claude Opus 5.5")],
   openai: [m("gpt-5.5"), m("gpt-5.5-mini")],
   google: [m("gemini-3-flash"), m("gemini-3.1-pro")],
