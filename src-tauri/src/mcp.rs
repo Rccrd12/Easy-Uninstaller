@@ -611,7 +611,7 @@ impl Tools for AppTools {
                 v
             }
             "get_downloads_overview" => {
-                to_value(block_on(crate::tidy::tidy_overview(app)).map_err(failed)?)?
+                to_value(block_on(crate::tidy::tidy_overview(app, None)).map_err(failed)?)?
             }
             "explain_folder" => {
                 let path = args.get("path").and_then(Value::as_str).unwrap_or("");
