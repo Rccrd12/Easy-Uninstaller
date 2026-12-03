@@ -295,7 +295,8 @@ hidden items and AI answers stay on your PC. The app goes online only in these c
 19. ✅ MCP server, off by default: other programs read what the app finds (read only)
 20. ✅ Release 0.4.0: tidy up any folder, the MCP server, file search that also reads names,
     Antigravity CLI removed from the AI services (Google's terms), even spacing under every title
-21. ⬜ A stable 1.0
+21. ✅ Release 0.4.1: Antigravity CLI back in the AI services, now that Google's updated terms allow it
+22. ⬜ A stable 1.0
 
 ## Development
 
