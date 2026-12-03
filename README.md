@@ -148,8 +148,8 @@ Safety is the first goal of this project, ahead of features and speed.
 Off by default; turn it on in Settings or the first time you press *Ask AI* on a folder
 the app does not know. You choose where it runs and which model answers:
 
-- **A subscription you already have**, through its own program: Claude Code or Codex.
-  The app runs it with no tools, in an empty folder, with a time limit, and
+- **A subscription you already have**, through its own program: Claude Code, Codex or
+  Antigravity CLI. The app runs it with no tools, in an empty folder, with a time limit, and
   never reads its login.
 - **An API key**: Claude (Anthropic), OpenAI, Google Gemini, OpenRouter or any
   OpenAI-compatible service. The key is kept in Windows Credential Manager.
@@ -280,7 +280,7 @@ hidden items and AI answers stay on your PC. The app goes online only in these c
 10. ✅ Quick clean in one click; quarantine duration (3, 7 or 30 days) and drive in Settings
 11. ✅ Review files one by one with previews; hide files, folders, groups or leftovers
 12. ✅ AI help for unknown folders, off by default: through a subscription's own program (Claude Code,
-    Codex), an API key (Claude, OpenAI, Gemini, OpenRouter, any OpenAI-compatible
+    Codex, Antigravity CLI), an API key (Claude, OpenAI, Gemini, OpenRouter, any OpenAI-compatible
     service) or a model on this PC (Ollama, LM Studio, Unsloth Studio). Only names and numbers are
     sent; the answer is advice in its own purple tag and never moves or ticks anything
 13. ✅ A more formal look: monochrome line icons instead of emoji

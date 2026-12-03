@@ -915,6 +915,10 @@
         "name": "Codex",
         "sub": "ChatGPT Plus or Pro subscription"
       },
+      "antigravity-cli": {
+        "name": "Antigravity CLI",
+        "sub": "Google AI Pro or Ultra subscription"
+      },
       "anthropic": {
         "name": "Claude",
         "sub": "Anthropic",

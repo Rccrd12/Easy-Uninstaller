@@ -53,15 +53,11 @@ const defaults: Settings = {
   ai: { mode: "off", service: "", model: "", modelLabel: "", urls: {}, confirm: true, autoStart: true, parallel: 4 },
 };
 
-/** Services no longer offered: a saved choice of one of them is cleared. */
-const REMOVED_AI_SERVICES = ["antigravity-cli"];
-
 function load(): Settings {
   try {
     const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "{}");
     const saved = typeof parsed === "object" && parsed ? parsed : {};
     const ai = typeof saved.ai === "object" && saved.ai ? saved.ai : {};
-    if (REMOVED_AI_SERVICES.includes(ai.service)) Object.assign(ai, { service: "", model: "", modelLabel: "" });
     return { ...defaults, ...saved, ai: { ...defaults.ai, ...ai, urls: { ...(ai.urls ?? {}) } } };
   } catch {
     return { ...defaults, ai: { ...defaults.ai, urls: {} } };

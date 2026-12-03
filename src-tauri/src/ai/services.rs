@@ -58,6 +58,14 @@ pub const SERVICES: &[Service] = &[
         needs_key: false,
     },
     Service {
+        id: "antigravity-cli",
+        kind: Kind::Cli,
+        wire: Wire::None,
+        url: "",
+        other_url: "",
+        needs_key: false,
+    },
+    Service {
         id: "anthropic",
         kind: Kind::Api,
         wire: Wire::Anthropic,
